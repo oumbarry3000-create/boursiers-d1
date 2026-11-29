@@ -26,6 +26,10 @@
   button{border:0;border-radius:10px;padding:13px 16px;font-size:1rem;font-weight:700;cursor:pointer}
   .primary{background:#1f4e78;color:#fff;width:100%;margin-top:14px}
   .word{background:#185abd;color:#fff;display:inline-flex;align-items:center;gap:8px}
+  .sort{background:#fff;color:#1f4e78;border:2px solid #1f4e78}
+  .sort.on{background:#1f4e78;color:#fff}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  @media(max-width:560px){.btns{width:100%}.btns button{flex:1}}
   button:disabled{opacity:.5;cursor:not-allowed}
   .msg{margin-top:10px;font-size:.92rem;min-height:1.2em}
   .ok{color:#137333}.err{color:#b00020}
@@ -73,7 +77,10 @@
   <div class="card">
     <div class="top">
       <div><h2>Liste des inscrits</h2><div class="count" id="count">Chargement…</div></div>
-      <button class="word" id="dl" type="button">⬇ Télécharger en Word</button>
+      <div class="btns">
+        <button class="sort" id="sort" type="button">🔤 ORDONNER</button>
+        <button class="word" id="dl" type="button">⬇ Télécharger en Word</button>
+      </div>
     </div>
     <div class="tbl">
       <table><thead><tr><th>N°</th><th>NOM</th><th>PRÉNOMS</th><th>INE</th></tr></thead>
@@ -117,12 +124,23 @@ if (tick()) { const iv = setInterval(() => { if (!tick()) clearInterval(iv); }, 
 
 // --- liste en direct ---
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-onSnapshot(query(collection(db, "inscrits"), orderBy("at")), snap => {
-  rows = snap.docs.map(d => d.data());
-  $("count").textContent = rows.length + (rows.length > 1 ? " inscrits" : " inscrit");
+let raw = [], alpha = false;
+// ordre alphabétique : NOM de famille, puis prénoms (accents et majuscules ignorés)
+const cmp = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" });
+const byName = (a, b) => cmp(a.nom, b.nom) || cmp(a.prenoms, b.prenoms);
+function render() {
+  rows = alpha ? [...raw].sort(byName) : raw;
+  $("count").textContent = rows.length + (rows.length > 1 ? " inscrits" : " inscrit") + (alpha ? " – ordre alphabétique" : " – ordre d'inscription");
   $("tb").innerHTML = rows.length
     ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.nom)}</td><td>${esc(r.prenoms)}</td><td>${esc(r.ine)}</td></tr>`).join("")
     : '<tr><td colspan="4" class="empty">Personne pour l\'instant. Sois le premier !</td></tr>';
+  $("sort").textContent = alpha ? "↩ Ordre d'inscription" : "🔤 ORDONNER";
+  $("sort").classList.toggle("on", alpha);
+}
+$("sort").addEventListener("click", () => { alpha = !alpha; render(); });
+onSnapshot(query(collection(db, "inscrits"), orderBy("at")), snap => {
+  raw = snap.docs.map(d => d.data());
+  render();
 }, () => { $("count").textContent = "Liste indisponible pour le moment"; });
 
 // --- inscription ---
@@ -134,7 +152,7 @@ $("f").addEventListener("submit", async e => {
   const msg = $("msg"); msg.className = "msg";
   if (nom.length < 2 || prenoms.length < 2) { msg.className = "msg err"; msg.textContent = "Écris ton nom et tes prénoms."; return; }
   if (!/^[A-Z0-9]{5,20}$/.test(ine)) { msg.className = "msg err"; msg.textContent = "INE invalide : 5 à 20 lettres ou chiffres."; return; }
-  if (rows.some(r => r.ine === ine)) { msg.className = "msg err"; msg.textContent = "Cet INE est déjà dans la liste."; return; }
+  if (raw.some(r => r.ine === ine)) { msg.className = "msg err"; msg.textContent = "Cet INE est déjà dans la liste."; return; }
   if (Date.now() >= END) { msg.className = "msg err"; msg.textContent = "Les inscriptions sont terminées."; return; }
   $("go").disabled = true; msg.textContent = "Envoi…";
   try {
