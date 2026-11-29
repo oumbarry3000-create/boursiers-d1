@@ -29,6 +29,7 @@
   .sort{background:#fff;color:#1f4e78;border:2px solid #1f4e78}
   .sort.on{background:#1f4e78;color:#fff}
   .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .lock{background:#fff4e5;color:#8a4b00;border-radius:10px;padding:10px 12px;font-size:.9rem;margin-bottom:10px}
   @media(max-width:560px){.btns{width:100%}.btns button{flex:1}}
   button:disabled{opacity:.5;cursor:not-allowed}
   .msg{margin-top:10px;font-size:.92rem;min-height:1.2em}
@@ -82,6 +83,9 @@
         <button class="word" id="dl" type="button">⬇ Télécharger en Word</button>
       </div>
     </div>
+    <div class="lock" id="lockmsg">🔒 ORDONNER et Télécharger en Word seront disponibles à la clôture, le lundi 30 novembre à 13 h 00.</div>
+    <div>
+    </div>
     <div class="tbl">
       <table><thead><tr><th>N°</th><th>NOM</th><th>PRÉNOMS</th><th>INE</th></tr></thead>
       <tbody id="tb"><tr><td colspan="4" class="empty">Chargement…</td></tr></tbody></table>
@@ -106,11 +110,20 @@ const $ = id => document.getElementById(id);
 let rows = [];
 
 // --- compte à rebours ---
+const closed = () => Date.now() >= END;
+// ORDONNER et Word : seulement après la clôture (30/11 à 13 h)
+function lockButtons() {
+  const c = closed();
+  $("sort").disabled = $("dl").disabled = !c;
+  $("lockmsg").style.display = c ? "none" : "block";
+}
+lockButtons();
 function tick() {
   const left = END - Date.now();
   if (left <= 0) {
     $("chrono").innerHTML = '<span class="closed">⏰ Inscriptions terminées</span>';
     $("formCard").style.display = "none";
+    lockButtons();
     return false;
   }
   const t = Math.floor(left / 1000);
@@ -137,7 +150,7 @@ function render() {
   $("sort").textContent = alpha ? "↩ Ordre d'inscription" : "🔤 ORDONNER";
   $("sort").classList.toggle("on", alpha);
 }
-$("sort").addEventListener("click", () => { alpha = !alpha; render(); });
+$("sort").addEventListener("click", () => { if (!closed()) return; alpha = !alpha; render(); });
 onSnapshot(query(collection(db, "inscrits"), orderBy("at")), snap => {
   raw = snap.docs.map(d => d.data());
   render();
@@ -145,6 +158,8 @@ onSnapshot(query(collection(db, "inscrits"), orderBy("at")), snap => {
 
 // --- inscription ---
 const clean = s => s.replace(/\s+/g, " ").trim();
+// même personne = même NOM + mêmes prénoms, sans tenir compte des accents, majuscules, tirets et espaces
+const key = (n, p) => (n + " " + p).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
 $("ine").addEventListener("input", e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
 $("f").addEventListener("submit", async e => {
   e.preventDefault();
@@ -153,6 +168,8 @@ $("f").addEventListener("submit", async e => {
   if (nom.length < 2 || prenoms.length < 2) { msg.className = "msg err"; msg.textContent = "Écris ton nom et tes prénoms."; return; }
   if (!/^[A-Z0-9]{5,20}$/.test(ine)) { msg.className = "msg err"; msg.textContent = "INE invalide : 5 à 20 lettres ou chiffres."; return; }
   if (raw.some(r => r.ine === ine)) { msg.className = "msg err"; msg.textContent = "Cet INE est déjà dans la liste."; return; }
+  const twin = raw.find(r => key(r.nom, r.prenoms) === key(nom, prenoms));
+  if (twin) { msg.className = "msg err"; msg.textContent = `${twin.nom} ${twin.prenoms} est déjà dans la liste (INE ${twin.ine}). Pas de doublon.`; return; }
   if (Date.now() >= END) { msg.className = "msg err"; msg.textContent = "Les inscriptions sont terminées."; return; }
   $("go").disabled = true; msg.textContent = "Envoi…";
   try {
@@ -167,6 +184,7 @@ $("f").addEventListener("submit", async e => {
 
 // --- export Word (.docx) ---
 $("dl").addEventListener("click", async () => {
+  if (!closed()) return;
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, ShadingType } = window.docx;
   const cell = (t, head) => new TableCell({
     children: [new Paragraph({ children: [new TextRun({ text: String(t), bold: !!head, color: head ? "FFFFFF" : "000000" })] })],
