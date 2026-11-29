@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boursiers D1 – Indemnités de stage d'août</title>
+<meta name="description" content="Liste des camarades boursiers D1 : inscris ton nom, tes prénoms et ton INE avant le 30 novembre à 13 h.">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f9;color:#1b2430}
+  header{background:#b00020;color:#fff;padding:18px 16px 22px;text-align:center}
+  header h1{margin:0;font-size:1.25rem;letter-spacing:.3px}
+  header p{margin:6px 0 0;opacity:.9;font-size:.95rem}
+  .wrap{max-width:760px;margin:0 auto;padding:16px}
+  .card{background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.08);padding:16px;margin-bottom:16px}
+  .chrono{display:flex;justify-content:center;gap:8px;margin-top:14px}
+  .chrono div{background:rgba(255,255,255,.16);border-radius:10px;padding:8px 6px;min-width:62px}
+  .chrono b{display:block;font-size:1.6rem;font-variant-numeric:tabular-nums}
+  .chrono span{font-size:.72rem;text-transform:uppercase;opacity:.85}
+  .closed{margin-top:12px;font-weight:700;background:#fff;color:#b00020;display:inline-block;padding:6px 12px;border-radius:999px}
+  label{display:block;font-weight:600;font-size:.9rem;margin:10px 0 4px}
+  input{width:100%;padding:12px;border:1px solid #c9d1dc;border-radius:10px;font-size:1rem}
+  input:focus{outline:2px solid #1f4e78;border-color:#1f4e78}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.row{grid-template-columns:1fr}}
+  button{border:0;border-radius:10px;padding:13px 16px;font-size:1rem;font-weight:700;cursor:pointer}
+  .primary{background:#1f4e78;color:#fff;width:100%;margin-top:14px}
+  .word{background:#185abd;color:#fff;display:inline-flex;align-items:center;gap:8px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .msg{margin-top:10px;font-size:.92rem;min-height:1.2em}
+  .ok{color:#137333}.err{color:#b00020}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .top h2{margin:0;font-size:1.05rem}
+  .count{color:#5b6675;font-size:.9rem}
+  .tbl{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.93rem}
+  th,td{border:1px solid #dde3ea;padding:8px;text-align:left}
+  th{background:#1f4e78;color:#fff;font-weight:600}
+  tr:nth-child(even) td{background:#f6f8fa}
+  td:first-child,th:first-child{text-align:center;width:44px}
+  .empty{text-align:center;color:#7a8594;padding:18px}
+  small.hint{color:#6b7684}
+</style>
+</head>
+<body>
+<header>
+  <h1>🚨 INDEMNITÉS DE STAGE – MOIS D'AOÛT</h1>
+  <p>Liste des camarades boursiers – D1</p>
+  <div class="chrono" id="chrono">
+    <div><b id="d">0</b><span>jours</span></div>
+    <div><b id="h">00</b><span>heures</span></div>
+    <div><b id="m">00</b><span>min</span></div>
+    <div><b id="s">00</b><span>sec</span></div>
+  </div>
+  <p id="fin">Fin des inscriptions : lundi 30 novembre 2026 à 13 h 00</p>
+</header>
+
+<div class="wrap">
+  <div class="card" id="formCard">
+    <form id="f" autocomplete="on">
+      <div class="row">
+        <div><label for="nom">NOM</label><input id="nom" name="family-name" autocomplete="family-name" required maxlength="60" placeholder="Ex. OUÉDRAOGO"></div>
+        <div><label for="prenoms">Prénoms</label><input id="prenoms" name="given-name" autocomplete="given-name" required maxlength="80" placeholder="Ex. Awa Mariam"></div>
+      </div>
+      <label for="ine">INE</label>
+      <input id="ine" required maxlength="20" placeholder="Ton numéro INE" autocapitalize="characters" spellcheck="false">
+      <small class="hint">Lettres et chiffres seulement. Une seule inscription par INE, non modifiable : vérifie avant d'envoyer.</small>
+      <button class="primary" id="go" type="submit">Ajouter mon nom à la liste</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="top">
+      <div><h2>Liste des inscrits</h2><div class="count" id="count">Chargement…</div></div>
+      <button class="word" id="dl" type="button">⬇ Télécharger en Word</button>
+    </div>
+    <div class="tbl">
+      <table><thead><tr><th>N°</th><th>NOM</th><th>PRÉNOMS</th><th>INE</th></tr></thead>
+      <tbody id="tb"><tr><td colspan="4" class="empty">Chargement…</td></tr></tbody></table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDN7noMH4HtKWgcPrbLhYbg_7h8TeSMO5k",
+  authDomain: "boursiers-d1-bf.firebaseapp.com",
+  projectId: "boursiers-d1-bf",
+  appId: "1:531868282510:web:82972ec45f76ed2cee23df"
+});
+const db = getFirestore(app);
+const END = Date.UTC(2026, 10, 30, 13, 0, 0); // 30/11/2026 13:00 heure du Burkina (GMT)
+const $ = id => document.getElementById(id);
+let rows = [];
+
+// --- compte à rebours ---
+function tick() {
+  const left = END - Date.now();
+  if (left <= 0) {
+    $("chrono").innerHTML = '<span class="closed">⏰ Inscriptions terminées</span>';
+    $("formCard").style.display = "none";
+    return false;
+  }
+  const t = Math.floor(left / 1000);
+  $("d").textContent = Math.floor(t / 86400);
+  $("h").textContent = String(Math.floor(t % 86400 / 3600)).padStart(2, "0");
+  $("m").textContent = String(Math.floor(t % 3600 / 60)).padStart(2, "0");
+  $("s").textContent = String(t % 60).padStart(2, "0");
+  return true;
+}
+if (tick()) { const iv = setInterval(() => { if (!tick()) clearInterval(iv); }, 1000); }
+
+// --- liste en direct ---
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+onSnapshot(query(collection(db, "inscrits"), orderBy("at")), snap => {
+  rows = snap.docs.map(d => d.data());
+  $("count").textContent = rows.length + (rows.length > 1 ? " inscrits" : " inscrit");
+  $("tb").innerHTML = rows.length
+    ? rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.nom)}</td><td>${esc(r.prenoms)}</td><td>${esc(r.ine)}</td></tr>`).join("")
+    : '<tr><td colspan="4" class="empty">Personne pour l\'instant. Sois le premier !</td></tr>';
+}, () => { $("count").textContent = "Liste indisponible pour le moment"; });
+
+// --- inscription ---
+const clean = s => s.replace(/\s+/g, " ").trim();
+$("ine").addEventListener("input", e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const nom = clean($("nom").value).toUpperCase(), prenoms = clean($("prenoms").value), ine = $("ine").value.trim();
+  const msg = $("msg"); msg.className = "msg";
+  if (nom.length < 2 || prenoms.length < 2) { msg.className = "msg err"; msg.textContent = "Écris ton nom et tes prénoms."; return; }
+  if (!/^[A-Z0-9]{5,20}$/.test(ine)) { msg.className = "msg err"; msg.textContent = "INE invalide : 5 à 20 lettres ou chiffres."; return; }
+  if (rows.some(r => r.ine === ine)) { msg.className = "msg err"; msg.textContent = "Cet INE est déjà dans la liste."; return; }
+  if (Date.now() >= END) { msg.className = "msg err"; msg.textContent = "Les inscriptions sont terminées."; return; }
+  $("go").disabled = true; msg.textContent = "Envoi…";
+  try {
+    await setDoc(doc(db, "inscrits", ine), { nom, prenoms, ine, at: serverTimestamp() });
+    msg.className = "msg ok"; msg.textContent = "✅ C'est fait, ton nom est dans la liste.";
+    $("f").reset();
+  } catch (err) {
+    msg.className = "msg err";
+    msg.textContent = Date.now() >= END ? "Les inscriptions sont terminées." : "Envoi refusé : cet INE est peut-être déjà inscrit. Vérifie la liste.";
+  } finally { $("go").disabled = false; }
+});
+
+// --- export Word (.docx) ---
+$("dl").addEventListener("click", async () => {
+  const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, ShadingType } = window.docx;
+  const cell = (t, head) => new TableCell({
+    children: [new Paragraph({ children: [new TextRun({ text: String(t), bold: !!head, color: head ? "FFFFFF" : "000000" })] })],
+    shading: head ? { type: ShadingType.CLEAR, color: "auto", fill: "1F4E78" } : undefined
+  });
+  const table = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [new TableRow({ tableHeader: true, children: ["N°", "NOM", "PRÉNOMS", "INE"].map(t => cell(t, true)) }),
+           ...rows.map((r, i) => new TableRow({ children: [i + 1, r.nom, r.prenoms, r.ine].map(t => cell(t)) }))]
+  });
+  const d = new Date();
+  const doc_ = new Document({ sections: [{ children: [
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "INDEMNITÉS DE STAGE – MOIS D'AOÛT", bold: true, size: 30 })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Liste des camarades boursiers – D1", bold: true, size: 24 })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: `${rows.length} inscrits – liste du ${d.toLocaleDateString("fr-FR")} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`, italics: true, size: 20 })] }),
+    table
+  ] }] });
+  const blob = await Packer.toBlob(doc_);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "Boursiers_D1_Indemnites_Aout.docx";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+</script>
+</body>
+</html>
