@@ -45,12 +45,6 @@
   td:first-child,th:first-child{text-align:center;width:44px}
   .empty{text-align:center;color:#7a8594;padding:18px}
   small.hint{color:#6b7684}
-  .code{margin-top:10px;background:#e8f5e9;border:2px dashed #137333;border-radius:10px;padding:12px;text-align:center}
-  .code b{display:block;font-size:1.6rem;letter-spacing:3px;font-family:ui-monospace,Consolas,monospace;margin:4px 0}
-  .sec{background:#fff;color:#1f4e78;border:2px solid #1f4e78;width:100%;margin-top:14px}
-  details summary{cursor:pointer;font-weight:700;color:#1f4e78;font-size:1rem}
-  details[open] summary{margin-bottom:6px}
-  .hidden{display:none}
 </style>
 </head>
 <body>
@@ -75,36 +69,10 @@
       </div>
       <label for="ine">INE</label>
       <input id="ine" required maxlength="20" placeholder="Ton numéro INE" autocapitalize="characters" spellcheck="false">
-      <small class="hint">Lettres et chiffres seulement. Une seule inscription par INE. Après l'envoi tu reçois un code secret pour corriger une faute.</small>
+      <small class="hint">Lettres et chiffres seulement. Une seule inscription par INE, non modifiable : vérifie avant d'envoyer.</small>
       <button class="primary" id="go" type="submit">Ajouter mon nom à la liste</button>
       <div class="msg" id="msg"></div>
-      <div class="code hidden" id="codeBox">🔑 Ton code secret pour corriger ton inscription :<b id="codeVal"></b><small>Fais une capture d'écran ou note-le. Il est aussi gardé sur ce téléphone. Personne d'autre ne peut modifier ton nom sans ce code.</small></div>
     </form>
-  </div>
-
-  <div class="card" id="editCard">
-    <details id="editBox">
-      <summary>✏️ Corriger mon inscription (faute de frappe)</summary>
-      <form id="fe">
-        <div class="row">
-          <div><label for="eIne">Ton INE actuel (dans la liste)</label><input id="eIne" required maxlength="20" autocapitalize="characters" spellcheck="false"></div>
-          <div><label for="eCode">Ton code secret</label><input id="eCode" required maxlength="20" autocapitalize="characters" spellcheck="false" placeholder="Reçu à l'inscription"></div>
-        </div>
-        <button class="sec" id="eLoad" type="button">Afficher mon inscription</button>
-        <div id="eFields" class="hidden">
-          <div class="row">
-            <div><label for="eNom">NOM</label><input id="eNom" maxlength="60"></div>
-            <div><label for="ePrenoms">Prénoms</label><input id="ePrenoms" maxlength="80"></div>
-          </div>
-          <label for="eNew">INE</label>
-          <input id="eNew" maxlength="20" autocapitalize="characters" spellcheck="false">
-          <small class="hint">Si tu changes l'INE, ton nom passe en fin de liste (l'ordre alphabétique sera refait à la fin).</small>
-          <button class="primary" id="eGo" type="submit">Enregistrer la correction</button>
-        </div>
-        <div class="msg" id="eMsg"></div>
-        <small class="hint">Inscrit avant la mise en place des codes ? Demande la correction à l'organisateur sur WhatsApp.</small>
-      </form>
-    </details>
   </div>
 
   <div class="card">
@@ -128,7 +96,7 @@
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, doc, writeBatch, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDN7noMH4HtKWgcPrbLhYbg_7h8TeSMO5k",
@@ -155,7 +123,6 @@ function tick() {
   if (left <= 0) {
     $("chrono").innerHTML = '<span class="closed">⏰ Inscriptions terminées</span>';
     $("formCard").style.display = "none";
-    $("editCard").style.display = "none";
     lockButtons();
     return false;
   }
@@ -193,17 +160,7 @@ onSnapshot(query(collection(db, "inscrits"), orderBy("at")), snap => {
 const clean = s => s.replace(/\s+/g, " ").trim();
 // même personne = même NOM + mêmes prénoms, sans tenir compte des accents, majuscules, tirets et espaces
 const key = (n, p) => (n + " " + p).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
-const upIne = e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); };
-["ine", "eIne", "eNew", "eCode"].forEach(id => $(id).addEventListener("input", upIne));
-// codes secrets gardés sur ce téléphone : { INE: code }
-const mine = () => { try { return JSON.parse(localStorage.getItem("mesCodes") || "{}"); } catch { return {}; } };
-const keep = (ine, code) => { const m = mine(); m[ine] = code; localStorage.setItem("mesCodes", JSON.stringify(m)); };
-const forget = ine => { const m = mine(); delete m[ine]; localStorage.setItem("mesCodes", JSON.stringify(m)); };
-function newCode() {
-  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(8));
-  return Array.from(b, x => A[x % A.length]).join("");
-}
-{ const m = Object.entries(mine()); if (m.length) { $("eIne").value = m[m.length - 1][0]; $("eCode").value = m[m.length - 1][1]; } }
+$("ine").addEventListener("input", e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
 $("f").addEventListener("submit", async e => {
   e.preventDefault();
   const nom = clean($("nom").value).toUpperCase(), prenoms = clean($("prenoms").value), ine = $("ine").value.trim();
@@ -216,61 +173,13 @@ $("f").addEventListener("submit", async e => {
   if (Date.now() >= END) { msg.className = "msg err"; msg.textContent = "Les inscriptions sont terminées."; return; }
   $("go").disabled = true; msg.textContent = "Envoi…";
   try {
-    const code = newCode(), b = writeBatch(db);
-    b.set(doc(db, "inscrits", ine), { nom, prenoms, ine, at: serverTimestamp() });
-    b.set(doc(db, "cles", ine), { code });
-    await b.commit();
-    keep(ine, code);
+    await setDoc(doc(db, "inscrits", ine), { nom, prenoms, ine, at: serverTimestamp() });
     msg.className = "msg ok"; msg.textContent = "✅ C'est fait, ton nom est dans la liste.";
-    $("codeVal").textContent = code; $("codeBox").classList.remove("hidden");
-    $("eIne").value = ine; $("eCode").value = code;
     $("f").reset();
   } catch (err) {
     msg.className = "msg err";
     msg.textContent = Date.now() >= END ? "Les inscriptions sont terminées." : "Envoi refusé : cet INE est peut-être déjà inscrit. Vérifie la liste.";
   } finally { $("go").disabled = false; }
-});
-
-// --- correction par la personne elle-même ---
-let editing = null;
-const eMsg = (t, ok) => { $("eMsg").className = "msg " + (ok ? "ok" : "err"); $("eMsg").textContent = t; };
-$("eLoad").addEventListener("click", () => {
-  const ine = $("eIne").value.trim(), r = raw.find(x => x.ine === ine);
-  if (!r) { $("eFields").classList.add("hidden"); editing = null; eMsg("Cet INE n'est pas dans la liste."); return; }
-  if (!$("eCode").value.trim()) { eMsg("Écris ton code secret."); return; }
-  editing = r;
-  $("eNom").value = r.nom; $("ePrenoms").value = r.prenoms; $("eNew").value = r.ine;
-  $("eFields").classList.remove("hidden"); $("eMsg").textContent = "";
-});
-$("fe").addEventListener("submit", async e => {
-  e.preventDefault();
-  if (!editing) return;
-  const old = editing.ine, code = $("eCode").value.trim();
-  const nom = clean($("eNom").value).toUpperCase(), prenoms = clean($("ePrenoms").value), ine = $("eNew").value.trim();
-  if (nom.length < 2 || prenoms.length < 2) return eMsg("Écris ton nom et tes prénoms.");
-  if (!/^[A-Z0-9]{5,20}$/.test(ine)) return eMsg("INE invalide : 5 à 20 lettres ou chiffres.");
-  if (ine !== old && raw.some(r => r.ine === ine)) return eMsg("Ce nouvel INE est déjà dans la liste.");
-  const twin = raw.find(r => r.ine !== old && key(r.nom, r.prenoms) === key(nom, prenoms));
-  if (twin) return eMsg(`${twin.nom} ${twin.prenoms} est déjà dans la liste (INE ${twin.ine}). Pas de doublon.`);
-  if (closed()) return eMsg("Les inscriptions sont terminées.");
-  $("eGo").disabled = true; eMsg("Envoi…", true);
-  try {
-    const b = writeBatch(db);
-    b.set(doc(db, "verif", old), { code, at: serverTimestamp() });
-    if (ine === old) {
-      b.update(doc(db, "inscrits", old), { nom, prenoms });
-    } else {
-      b.delete(doc(db, "inscrits", old));
-      b.set(doc(db, "inscrits", ine), { nom, prenoms, ine, at: serverTimestamp() });
-      b.set(doc(db, "cles", ine), { code });
-    }
-    await b.commit();
-    if (ine !== old) { forget(old); keep(ine, code); $("eIne").value = ine; }
-    editing = { ...editing, nom, prenoms, ine };
-    eMsg("✅ Correction enregistrée. Ton code reste le même : " + code, true);
-  } catch (err) {
-    eMsg(closed() ? "Les inscriptions sont terminées." : "Refusé : code secret faux, ou inscription faite avant les codes (demande à l'organisateur).");
-  } finally { $("eGo").disabled = false; }
 });
 
 // --- export Word (.docx) ---
